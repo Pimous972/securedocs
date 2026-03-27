@@ -1,0 +1,117 @@
+/* ─── Reset & Base ─────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0d0f14;
+  --surface:   #13161e;
+  --surface2:  #1a1e2a;
+  --border:    #252a38;
+  --border2:   #2e3547;
+  --text:      #e8ecf4;
+  --muted:     #6b7591;
+  --accent:    #4f6ef7;
+  --accent-dim: rgba(79,110,247,0.12);
+
+  --high:        #f74f4f;
+  --high-bg:     rgba(247,79,79,0.08);
+  --high-border: rgba(247,79,79,0.35);
+  --high-label:  #ff7a7a;
+
+  --med:        #f7a44f;
+  --med-bg:     rgba(247,164,79,0.08);
+  --med-border: rgba(247,164,79,0.35);
+  --med-label:  #ffbe70;
+
+  --low:        #4ff7a4;
+  --low-bg:     rgba(79,247,164,0.08);
+  --low-border: rgba(79,247,164,0.35);
+  --low-label:  #70ffc0;
+
+  --font-ui:   'Syne', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+}
+
+html, body, #root { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── BlockNote editor dark theme overrides ────────────────────── */
+.bn-editor {
+  background: transparent !important;
+  color: var(--text) !important;
+  font-family: var(--font-ui) !important;
+  padding: 0 !important;
+}
+
+.bn-block-content {
+  color: var(--text) !important;
+}
+
+.bn-block-content[data-content-type="heading"] {
+  font-family: var(--font-ui) !important;
+  font-weight: 700 !important;
+  color: var(--text) !important;
+}
+
+.bn-editor .ProseMirror {
+  padding: 0 !important;
+}
+
+.bn-editor .bn-block-group {
+  padding: 0 !important;
+}
+
+/* Slash menu dark */
+.bn-suggestion-menu {
+  background: var(--surface) !important;
+  border: 1px solid var(--border2) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+}
+
+.bn-suggestion-menu-item {
+  color: var(--text) !important;
+  font-family: var(--font-ui) !important;
+}
+.bn-suggestion-menu-item:hover,
+.bn-suggestion-menu-item[data-highlighted] {
+  background: var(--surface2) !important;
+}
+
+/* Formatting toolbar dark */
+.bn-toolbar {
+  background: var(--surface) !important;
+  border: 1px solid var(--border2) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4) !important;
+}
+
+.bn-toolbar button {
+  color: var(--text) !important;
+}
+
+.bn-toolbar button:hover {
+  background: var(--surface2) !important;
+}
+
+/* Drag handle */
+.bn-drag-handle-menu {
+  background: var(--surface) !important;
+  border: 1px solid var(--border2) !important;
+}
+
+/* Placeholder text */
+.bn-inline-content[data-placeholder]::before {
+  color: var(--muted) !important;
+  opacity: 0.6;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
