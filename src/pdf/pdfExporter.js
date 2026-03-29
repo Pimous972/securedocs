@@ -1,8 +1,9 @@
 // src/pdf/pdfExporter.js
-// Landscape A4 PDF exporter:
-// - Page 1: cover with title/type/date
-// - Page 2: summary table (Text 1..Text 5)
-// - Pages 3..N: editor content with image sizing + image metadata table
+// PPT-inspired exporter structure:
+// - Page 1: cover
+// - Page 2: text1..text5 table
+// - Pages 3..N: editor content
+// - Last page: image metadata table
 
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib'
 import { IMAGE_SIZE_OPTIONS } from '../blocks/SensitivityBlock.jsx'
@@ -12,6 +13,11 @@ export const PAGE_H = 595.28
 
 const M = 42
 const CONTENT_W = PAGE_W - M * 2
+const HEADER_H = 34
+const FOOTER_H = 24
+const CONTENT_TOP = PAGE_H - HEADER_H - 22
+const CONTENT_BOTTOM = FOOTER_H + 16
+const USABLE_H = CONTENT_TOP - CONTENT_BOTTOM
 
 const SENS_COLORS = {
   high: { r: 0.86, g: 0.2, b: 0.2 },
@@ -56,7 +62,6 @@ function wrapText(text, font, size, maxWidth) {
   const words = String(text || '').split(/\s+/)
   const lines = []
   let current = ''
-
   for (const word of words) {
     const test = current ? `${current} ${word}` : word
     if (font.widthOfTextAtSize(test, size) > maxWidth && current) {
@@ -66,9 +71,8 @@ function wrapText(text, font, size, maxWidth) {
       current = test
     }
   }
-
   if (current) lines.push(current)
-  return lines.length > 0 ? lines : ['']
+  return lines.length ? lines : ['']
 }
 
 function drawWrapped(page, text, { x, y, maxWidth, font, size, lineHeight, color }) {
@@ -85,10 +89,19 @@ function drawWrapped(page, text, { x, y, maxWidth, font, size, lineHeight, color
   return lines.length * lineHeight
 }
 
+function drawPptTopBlocks(page, sc) {
+  page.drawRectangle({ x: M, y: PAGE_H - 98, width: 120, height: 46, color: rgb(0.94, 0.95, 0.98), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 0.7 })
+  page.drawRectangle({ x: PAGE_W - M - 120, y: PAGE_H - 98, width: 120, height: 46, color: rgb(0.94, 0.95, 0.98), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 0.7 })
+  page.drawRectangle({ x: M + 132, y: PAGE_H - 84, width: CONTENT_W - 264, height: 15, color: rgb(0.94, 0.95, 0.98), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 0.7 })
+  page.drawRectangle({ x: M + 132, y: PAGE_H - 66, width: CONTENT_W - 264, height: 15, color: rgb(0.94, 0.95, 0.98), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 0.7 })
+  page.drawRectangle({ x: M + 132, y: PAGE_H - 48, width: CONTENT_W - 264, height: 15, color: rgb(0.94, 0.95, 0.98), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 0.7 })
+  page.drawRectangle({ x: 0, y: PAGE_H - HEADER_H, width: 8, height: HEADER_H, color: sc })
+}
+
 function drawHeader(page, { title, sensitivity, pageLabel, boldFont, font }) {
   const sc = sensColor(sensitivity)
-  page.drawRectangle({ x: 0, y: PAGE_H - 34, width: PAGE_W, height: 34, color: rgb(0.95, 0.96, 0.98) })
-  page.drawRectangle({ x: 0, y: PAGE_H - 34, width: 8, height: 34, color: sc })
+  page.drawRectangle({ x: 0, y: PAGE_H - HEADER_H, width: PAGE_W, height: HEADER_H, color: rgb(1, 1, 1) })
+  drawPptTopBlocks(page, sc)
 
   page.drawText(sanitize(title || 'Document'), {
     x: 16,
@@ -98,9 +111,9 @@ function drawHeader(page, { title, sensitivity, pageLabel, boldFont, font }) {
     color: rgb(0.16, 0.18, 0.23),
   })
 
-  const labelW = font.widthOfTextAtSize(pageLabel, 9)
+  const w = font.widthOfTextAtSize(pageLabel, 9)
   page.drawText(sanitize(pageLabel), {
-    x: PAGE_W - labelW - 16,
+    x: PAGE_W - 16 - w,
     y: PAGE_H - 21,
     size: 9,
     font,
@@ -110,26 +123,14 @@ function drawHeader(page, { title, sensitivity, pageLabel, boldFont, font }) {
 
 function drawFooter(page, { pageNum, total, sensitivity, font, boldFont }) {
   const sc = sensColor(sensitivity)
-  page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: 24, color: rgb(0.95, 0.96, 0.98) })
+  page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: FOOTER_H, color: rgb(1, 1, 1) })
 
-  const sensLabel = `Sensibilité globale: ${SENS_LABELS[sensitivity] || 'FAIBLE'}`
-  page.drawText(sensLabel, {
-    x: M,
-    y: 8,
-    size: 8,
-    font: boldFont,
-    color: sc,
-  })
+  const sens = `Sensibilité globale: ${SENS_LABELS[sensitivity] || 'FAIBLE'}`
+  page.drawText(sens, { x: M, y: 8, size: 8, font: boldFont, color: sc })
 
-  const pageLabel = `Page ${pageNum} / ${total}`
-  const w = font.widthOfTextAtSize(pageLabel, 8)
-  page.drawText(pageLabel, {
-    x: PAGE_W - M - w,
-    y: 8,
-    size: 8,
-    font,
-    color: rgb(0.3, 0.34, 0.4),
-  })
+  const p = `Page ${pageNum} / ${total}`
+  const w = font.widthOfTextAtSize(p, 8)
+  page.drawText(p, { x: PAGE_W - M - w, y: 8, size: 8, font, color: rgb(0.3, 0.34, 0.4) })
 }
 
 function extractText(contentArr) {
@@ -148,18 +149,18 @@ function extractText(contentArr) {
 }
 
 function flattenBlocks(blocks) {
-  const result = []
+  const out = []
   function walk(list) {
     for (const b of list || []) {
-      result.push({ ...b, textContent: extractText(b.content) })
+      out.push({ ...b, textContent: extractText(b.content) })
       if (b.children?.length) walk(b.children)
     }
   }
   walk(blocks)
-  return result
+  return out
 }
 
-function getImageMetaRows(block) {
+function imageMetaRows(block) {
   const rows = [
     ['Titre', block.props?.imageTitle || ''],
     ['Label', block.props?.imageLabel || ''],
@@ -185,13 +186,10 @@ function estimateBlockHeight(block) {
   if (block.type === 'sensitivityImage') {
     const size = block.props?.displaySize || 'medium'
     const imgH = IMAGE_SIZE_HEIGHT[size] || IMAGE_SIZE_HEIGHT.medium
-    const metaRows = getImageMetaRows(block).length
-    return imgH + metaRows * 16 + 42
+    return imgH + imageMetaRows(block).length * 16 + 42
   }
   return 28
 }
-
-const USABLE_H = PAGE_H - 34 - 24 - 52
 
 export function paginateBlocks(blocks) {
   const flat = flattenBlocks(blocks)
@@ -214,105 +212,61 @@ export function paginateBlocks(blocks) {
     usedH += h
   }
 
-  if (current.length > 0) pages.push(current)
-  if (pages.length === 0) pages.push([])
+  if (current.length) pages.push(current)
+  if (!pages.length) pages.push([])
   return pages
 }
 
-function drawCoverPage(pdfDoc, { title, sensitivity, templateName, metadata, boldFont, font }) {
+function drawCoverPage(pdfDoc, { title, sensitivity, templateName, metadata, pageNum, totalPages, boldFont, font }) {
   const page = pdfDoc.addPage([PAGE_W, PAGE_H])
   const sc = sensColor(sensitivity)
 
   page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: PAGE_H, color: rgb(1, 1, 1) })
   page.drawRectangle({ x: 0, y: 0, width: 10, height: PAGE_H, color: sc })
+  drawPptTopBlocks(page, sc)
 
-  page.drawText('SecureDocs', {
-    x: M,
-    y: PAGE_H - 58,
-    size: 11,
-    font: boldFont,
-    color: rgb(0.34, 0.38, 0.48),
-  })
-
-  const safeTitle = sanitize(title || 'Document sans titre')
-  const titleLines = wrapText(safeTitle, boldFont, 30, CONTENT_W)
+  const titleY = PAGE_H - 190
+  const titleLines = wrapText(sanitize(title || 'Document sans titre'), boldFont, 30, CONTENT_W)
   titleLines.slice(0, 3).forEach((line, i) => {
-    page.drawText(line, {
-      x: M,
-      y: PAGE_H - 128 - i * 38,
-      size: 30,
-      font: boldFont,
-      color: rgb(0.12, 0.14, 0.18),
-    })
+    page.drawText(line, { x: M, y: titleY - i * 38, size: 30, font: boldFont, color: rgb(0.12, 0.14, 0.18) })
   })
 
   page.drawText('Classification: ' + (SENS_LABELS[sensitivity] || 'FAIBLE'), {
     x: M,
-    y: PAGE_H - 256,
+    y: PAGE_H - 300,
     size: 12,
     font: boldFont,
     color: sc,
   })
 
   const infoRows = [
-    ['Titre', title || ''],
-    ['Type', metadata?.type || ''],
-    ['Date', metadata?.date || ''],
-    ['Template', templateName || ''],
+    ['Titre', title || '-'],
+    ['Type', metadata?.type || '-'],
+    ['Date', metadata?.date || '-'],
+    ['Template', templateName || '-'],
     ['Sensibilité', SENS_LABELS[sensitivity] || 'FAIBLE'],
   ]
 
-  let y = PAGE_H - 300
-  const tableW = CONTENT_W
-  const keyW = 180
-
-  page.drawRectangle({ x: M, y: y - 10, width: tableW, height: 186, color: rgb(0.98, 0.985, 0.995), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 1 })
+  const keyW = 170
+  let y = PAGE_H - 334
+  page.drawRectangle({ x: M, y: y - 8, width: CONTENT_W, height: 178, color: rgb(0.99, 0.99, 1), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 0.8 })
 
   infoRows.forEach(([key, value], idx) => {
-    const rowY = y - idx * 34
-    page.drawLine({ start: { x: M, y: rowY - 2 }, end: { x: M + tableW, y: rowY - 2 }, thickness: 0.7, color: rgb(0.86, 0.88, 0.92) })
-    page.drawText(sanitize(key), {
-      x: M + 10,
-      y: rowY - 22,
-      size: 10,
-      font: boldFont,
-      color: rgb(0.24, 0.27, 0.34),
-    })
-    page.drawLine({ start: { x: M + keyW, y: rowY - 2 }, end: { x: M + keyW, y: rowY - 34 }, thickness: 0.7, color: rgb(0.86, 0.88, 0.92) })
-    page.drawText(sanitize(value || '-'), {
-      x: M + keyW + 12,
-      y: rowY - 22,
-      size: 10,
-      font,
-      color: rgb(0.16, 0.18, 0.24),
-    })
+    const rowY = y - idx * 33
+    page.drawLine({ start: { x: M, y: rowY - 1 }, end: { x: M + CONTENT_W, y: rowY - 1 }, thickness: 0.6, color: rgb(0.86, 0.88, 0.92) })
+    page.drawLine({ start: { x: M + keyW, y: rowY - 1 }, end: { x: M + keyW, y: rowY - 33 }, thickness: 0.6, color: rgb(0.86, 0.88, 0.92) })
+    page.drawText(sanitize(key), { x: M + 10, y: rowY - 22, size: 10, font: boldFont, color: rgb(0.23, 0.26, 0.33) })
+    page.drawText(sanitize(value), { x: M + keyW + 10, y: rowY - 22, size: 10, font, color: rgb(0.14, 0.16, 0.22) })
   })
 
-  page.drawText('Document généré automatiquement', {
-    x: M,
-    y: 34,
-    size: 8,
-    font,
-    color: rgb(0.42, 0.45, 0.53),
-  })
-
-  return page
+  drawFooter(page, { pageNum, total: totalPages, sensitivity, font, boldFont })
 }
 
-function drawSummaryPage(pdfDoc, { title, sensitivity, summaryFields, totalPages, boldFont, font }) {
+function drawTextFieldsPage(pdfDoc, { title, sensitivity, summaryFields, pageNum, totalPages, boldFont, font }) {
   const page = pdfDoc.addPage([PAGE_W, PAGE_H])
-  drawHeader(page, { title, sensitivity, pageLabel: 'PAGE 2 - INFORMATIONS', boldFont, font })
+  drawHeader(page, { title, sensitivity, pageLabel: 'PAGE 2 - TABLEAU TEXTES', boldFont, font })
 
-  let y = PAGE_H - 66
-  page.drawText('Informations Text 1 a Text 5', {
-    x: M,
-    y,
-    size: 15,
-    font: boldFont,
-    color: rgb(0.12, 0.14, 0.2),
-  })
-  y -= 20
-
+  let y = CONTENT_TOP
   const rows = [
     ['Text 1', summaryFields?.text1 || ''],
     ['Text 2', summaryFields?.text2 || ''],
@@ -321,25 +275,18 @@ function drawSummaryPage(pdfDoc, { title, sensitivity, summaryFields, totalPages
     ['Text 5', summaryFields?.text5 || ''],
   ]
 
-  const sectionW = CONTENT_W
   const titleH = 18
   const contentH = 50
 
   rows.forEach(([label, value]) => {
-    page.drawRectangle({ x: M, y: y - titleH, width: sectionW, height: titleH, color: rgb(0.94, 0.95, 0.98), borderColor: rgb(0.8, 0.83, 0.9), borderWidth: 0.8 })
-    page.drawText(label, {
-      x: M + 8,
-      y: y - 13,
-      size: 10,
-      font: boldFont,
-      color: rgb(0.24, 0.27, 0.34),
-    })
+    page.drawRectangle({ x: M, y: y - titleH, width: CONTENT_W, height: titleH, color: rgb(0.94, 0.95, 0.98), borderColor: rgb(0.8, 0.83, 0.9), borderWidth: 0.8 })
+    page.drawText(label, { x: M + 8, y: y - 13, size: 10, font: boldFont, color: rgb(0.24, 0.27, 0.34) })
 
-    page.drawRectangle({ x: M, y: y - titleH - contentH, width: sectionW, height: contentH, color: rgb(1, 1, 1), borderColor: rgb(0.8, 0.83, 0.9), borderWidth: 0.8 })
+    page.drawRectangle({ x: M, y: y - titleH - contentH, width: CONTENT_W, height: contentH, color: rgb(1, 1, 1), borderColor: rgb(0.8, 0.83, 0.9), borderWidth: 0.8 })
     drawWrapped(page, value || '-', {
       x: M + 8,
       y: y - titleH - 14,
-      maxWidth: sectionW - 16,
+      maxWidth: CONTENT_W - 16,
       font,
       size: 10,
       lineHeight: 13,
@@ -349,23 +296,15 @@ function drawSummaryPage(pdfDoc, { title, sensitivity, summaryFields, totalPages
     y -= titleH + contentH + 8
   })
 
-  drawFooter(page, { pageNum: 2, total: totalPages, sensitivity, font, boldFont })
-  return page
+  drawFooter(page, { pageNum, total: totalPages, sensitivity, font, boldFont })
 }
 
 async function drawContentPage(pdfDoc, { title, sensitivity, pageNum, totalPages, pageIndex, contentItems, boldFont, font }) {
   const page = pdfDoc.addPage([PAGE_W, PAGE_H])
   const sc = sensColor(sensitivity)
+  drawHeader(page, { title, sensitivity, pageLabel: `PAGE ${pageNum} - CONTENU ${pageIndex + 1}`, boldFont, font })
 
-  drawHeader(page, {
-    title,
-    sensitivity,
-    pageLabel: `PAGE ${pageNum} - CONTENU ${pageIndex + 1}`,
-    boldFont,
-    font,
-  })
-
-  let y = PAGE_H - 62
+  let y = CONTENT_TOP
   page.drawText(`Contenu éditeur - partie ${pageIndex + 1}`, {
     x: M,
     y,
@@ -378,7 +317,7 @@ async function drawContentPage(pdfDoc, { title, sensitivity, pageNum, totalPages
   y -= 14
 
   for (const item of contentItems) {
-    if (y < 56) break
+    if (y < CONTENT_BOTTOM + 10) break
 
     if (item.type === 'heading') {
       const size = item.props?.level === 1 ? 16 : item.props?.level === 2 ? 13 : 11
@@ -416,24 +355,9 @@ async function drawContentPage(pdfDoc, { title, sensitivity, pageNum, totalPages
       const lines = wrapText(item.textContent || '', font, 10, CONTENT_W - 26)
       const blockH = Math.max(42, lines.length * 13 + 24)
 
-      page.drawRectangle({
-        x: M,
-        y: y - blockH,
-        width: CONTENT_W,
-        height: blockH,
-        color: rgb(0.97, 0.98, 1),
-        borderColor: rgb(0.85, 0.88, 0.94),
-        borderWidth: 0.8,
-      })
+      page.drawRectangle({ x: M, y: y - blockH, width: CONTENT_W, height: blockH, color: rgb(0.97, 0.98, 1), borderColor: rgb(0.85, 0.88, 0.94), borderWidth: 0.8 })
       page.drawRectangle({ x: M, y: y - blockH, width: 4, height: blockH, color: blockColor })
-
-      page.drawText(SENS_LABELS[lvl] || 'FAIBLE', {
-        x: M + 10,
-        y: y - 14,
-        size: 8,
-        font: boldFont,
-        color: blockColor,
-      })
+      page.drawText(SENS_LABELS[lvl] || 'FAIBLE', { x: M + 10, y: y - 14, size: 8, font: boldFont, color: blockColor })
 
       lines.forEach((line, i) => {
         page.drawText(sanitize(line), {
@@ -453,20 +377,12 @@ async function drawContentPage(pdfDoc, { title, sensitivity, pageNum, totalPages
       const lvl = item.props?.level || 'low'
       const blockColor = sensColor(lvl)
       const displaySize = item.props?.displaySize || 'medium'
-      const widthRatio = IMAGE_SIZE_RATIO[displaySize] || IMAGE_SIZE_RATIO.medium
-      const boxW = CONTENT_W * widthRatio
+      const ratio = IMAGE_SIZE_RATIO[displaySize] || IMAGE_SIZE_RATIO.medium
+      const boxW = CONTENT_W * ratio
       const boxH = IMAGE_SIZE_HEIGHT[displaySize] || IMAGE_SIZE_HEIGHT.medium
       const boxX = M + (CONTENT_W - boxW) / 2
 
-      page.drawRectangle({
-        x: boxX,
-        y: y - boxH,
-        width: boxW,
-        height: boxH,
-        color: rgb(0.98, 0.985, 0.995),
-        borderColor: rgb(0.78, 0.82, 0.9),
-        borderWidth: 0.8,
-      })
+      page.drawRectangle({ x: boxX, y: y - boxH, width: boxW, height: boxH, color: rgb(0.98, 0.985, 0.995), borderColor: rgb(0.78, 0.82, 0.9), borderWidth: 0.8 })
       page.drawRectangle({ x: boxX, y: y - boxH, width: 4, height: boxH, color: blockColor })
 
       const imageUrl = item.props?.imageUrl
@@ -478,7 +394,7 @@ async function drawContentPage(pdfDoc, { title, sensitivity, pageNum, totalPages
           for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
 
           let img
-          if (imageUrl.includes('image/png') || imageUrl.includes('image/webp') || imageUrl.includes('image/gif')) {
+          if (imageUrl.includes('image/png')) {
             img = await pdfDoc.embedPng(bytes)
           } else {
             img = await pdfDoc.embedJpg(bytes)
@@ -491,67 +407,88 @@ async function drawContentPage(pdfDoc, { title, sensitivity, pageNum, totalPages
             height: dims.height,
           })
         } catch (_) {
-          page.drawText('[Image non supportee]', {
-            x: boxX + 12,
-            y: y - boxH / 2,
-            size: 9,
-            font,
-            color: rgb(0.45, 0.48, 0.55),
-          })
+          page.drawText('[Image non supportee]', { x: boxX + 12, y: y - boxH / 2, size: 9, font, color: rgb(0.45, 0.48, 0.55) })
         }
       } else {
-        page.drawText('[Aucune image]', {
-          x: boxX + 12,
-          y: y - boxH / 2,
-          size: 9,
-          font,
-          color: rgb(0.45, 0.48, 0.55),
-        })
+        page.drawText('[Aucune image]', { x: boxX + 12, y: y - boxH / 2, size: 9, font, color: rgb(0.45, 0.48, 0.55) })
       }
 
-      const metaRows = getImageMetaRows(item)
+      const meta = imageMetaRows(item)
       const tableY = y - boxH - 6
       const keyW = 130
       const rowH = 15
 
-      page.drawRectangle({
-        x: M,
-        y: tableY - rowH * metaRows.length,
-        width: CONTENT_W,
-        height: rowH * metaRows.length,
-        color: rgb(1, 1, 1),
-        borderColor: rgb(0.82, 0.85, 0.9),
-        borderWidth: 0.8,
-      })
+      page.drawRectangle({ x: M, y: tableY - rowH * meta.length, width: CONTENT_W, height: rowH * meta.length, color: rgb(1, 1, 1), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 0.8 })
 
-      metaRows.forEach(([key, value], idx) => {
+      meta.forEach(([key, value], idx) => {
         const rowY = tableY - idx * rowH
         page.drawLine({ start: { x: M, y: rowY }, end: { x: M + CONTENT_W, y: rowY }, thickness: 0.6, color: rgb(0.85, 0.88, 0.92) })
         page.drawLine({ start: { x: M + keyW, y: rowY }, end: { x: M + keyW, y: rowY - rowH }, thickness: 0.6, color: rgb(0.85, 0.88, 0.92) })
-
-        page.drawText(sanitize(key), {
-          x: M + 6,
-          y: rowY - 11,
-          size: 8,
-          font: boldFont,
-          color: rgb(0.24, 0.27, 0.34),
-        })
-
-        page.drawText(sanitize(value || '-'), {
-          x: M + keyW + 8,
-          y: rowY - 11,
-          size: 8,
-          font,
-          color: rgb(0.16, 0.19, 0.25),
-        })
+        page.drawText(sanitize(key), { x: M + 6, y: rowY - 11, size: 8, font: boldFont, color: rgb(0.24, 0.27, 0.34) })
+        page.drawText(sanitize(value || '-'), { x: M + keyW + 8, y: rowY - 11, size: 8, font, color: rgb(0.16, 0.19, 0.25) })
       })
 
-      y -= boxH + metaRows.length * rowH + 16
+      y -= boxH + rowH * meta.length + 16
     }
   }
 
   drawFooter(page, { pageNum, total: totalPages, sensitivity, font, boldFont })
-  return page
+}
+
+function drawImageRecapPage(pdfDoc, { title, sensitivity, imageRows, pageNum, totalPages, boldFont, font }) {
+  const page = pdfDoc.addPage([PAGE_W, PAGE_H])
+  drawHeader(page, { title, sensitivity, pageLabel: `PAGE ${pageNum} - TABLEAU IMAGES`, boldFont, font })
+
+  let y = CONTENT_TOP
+  page.drawText('Récapitulatif des images', {
+    x: M,
+    y,
+    size: 14,
+    font: boldFont,
+    color: rgb(0.12, 0.14, 0.2),
+  })
+  y -= 16
+
+  const col = [
+    { key: 'title', label: 'Titre', w: 190 },
+    { key: 'date', label: 'Date', w: 90 },
+    { key: 'geo', label: 'Coordonnées', w: 180 },
+    { key: 'label', label: 'Label', w: CONTENT_W - 190 - 90 - 180 },
+  ]
+
+  const rowH = 20
+  const tableTop = y
+
+  page.drawRectangle({ x: M, y: tableTop - rowH, width: CONTENT_W, height: rowH, color: rgb(0.94, 0.95, 0.98), borderColor: rgb(0.8, 0.83, 0.9), borderWidth: 0.8 })
+
+  let x = M
+  col.forEach(c => {
+    page.drawText(c.label, { x: x + 6, y: tableTop - 14, size: 9, font: boldFont, color: rgb(0.24, 0.27, 0.34) })
+    x += c.w
+    if (x < M + CONTENT_W) {
+      page.drawLine({ start: { x, y: tableTop }, end: { x, y: tableTop - USABLE_H + 40 }, thickness: 0.5, color: rgb(0.86, 0.88, 0.92) })
+    }
+  })
+
+  y -= rowH
+
+  const rows = imageRows.length ? imageRows : [{ title: '-', date: '-', geo: '-', label: 'Aucune image' }]
+
+  rows.slice(0, Math.floor((USABLE_H - rowH) / rowH) - 1).forEach(row => {
+    page.drawRectangle({ x: M, y: y - rowH, width: CONTENT_W, height: rowH, color: rgb(1, 1, 1), borderColor: rgb(0.86, 0.88, 0.92), borderWidth: 0.5 })
+
+    let cx = M
+    col.forEach(c => {
+      const txt = sanitize(row[c.key] || '-')
+      const clipped = txt.length > 36 ? txt.slice(0, 35) + '…' : txt
+      page.drawText(clipped, { x: cx + 6, y: y - 14, size: 8.5, font, color: rgb(0.16, 0.19, 0.25) })
+      cx += c.w
+    })
+
+    y -= rowH
+  })
+
+  drawFooter(page, { pageNum, total: totalPages, sensitivity, font, boldFont })
 }
 
 export async function exportToPDF({ title, blocks, sensitivity, templateName, metadata }) {
@@ -560,21 +497,33 @@ export async function exportToPDF({ title, blocks, sensitivity, templateName, me
   const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold)
 
   const contentPages = paginateBlocks(blocks)
-  const totalPages = 2 + contentPages.length
+  const flat = flattenBlocks(blocks)
+  const images = flat.filter(b => b.type === 'sensitivityImage')
+  const recapRows = images.map((img, i) => ({
+    title: img.props?.imageTitle || `Image ${i + 1}`,
+    date: img.props?.captureDate || '-',
+    geo: img.props?.geo || '-',
+    label: img.props?.imageLabel || img.props?.caption || '-',
+  }))
+
+  const totalPages = 3 + contentPages.length
 
   drawCoverPage(pdfDoc, {
     title,
     sensitivity,
     templateName,
     metadata,
+    pageNum: 1,
+    totalPages,
     boldFont,
     font,
   })
 
-  drawSummaryPage(pdfDoc, {
+  drawTextFieldsPage(pdfDoc, {
     title,
     sensitivity,
     summaryFields: metadata?.summaryFields || {},
+    pageNum: 2,
     totalPages,
     boldFont,
     font,
@@ -592,6 +541,16 @@ export async function exportToPDF({ title, blocks, sensitivity, templateName, me
       font,
     })
   }
+
+  drawImageRecapPage(pdfDoc, {
+    title,
+    sensitivity,
+    imageRows: recapRows,
+    pageNum: totalPages,
+    totalPages,
+    boldFont,
+    font,
+  })
 
   return pdfDoc.save()
 }
